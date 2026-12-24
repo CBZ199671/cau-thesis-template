@@ -1,8 +1,14 @@
 % !TeX program = xelatex
 % !TeX encoding = UTF-8
+% 默认生成正式稿。盲审可用单独入口定义 \CAUBlindReviewMode 再载入本文件，详见 README。
 % bibstyle=authoryear：学校细则；bibstyle=numeric：信电学院顺序编码制。
 \documentclass[degree=doctor,type=academic,fontset=required,bibstyle=authoryear]{cauthesis}
 \input{thesis-info}
+% 只处理指定的身份字段和后置文件。请另行核对正文、图片、引文及学院要求。
+\ifdefined\CAUBlindReviewMode
+  \thesissetup{author={},supervisor={},co-supervisor={},student-id={}}
+  \hypersetup{pdfauthor={},pdfsubject={},pdfkeywords={}}
+\fi
 \addbibresource{bibliography.bib}
 \begin{document}
 \pagestyle{empty}
@@ -22,8 +28,16 @@
 \input{chapters/04-conclusion}
 \caustarchapter{参考文献}
 \printbibliography[heading=none]
-\input{backmatter/acknowledgements}
+\ifdefined\CAUBlindReviewMode
+  \InputIfFileExists{backmatter/acknowledgements-blind.tex}{}{}
+\else
+  \input{backmatter/acknowledgements}
+\fi
 \appendix
 \input{backmatter/appendix}
-\input{backmatter/biography}
+\ifdefined\CAUBlindReviewMode
+  \InputIfFileExists{backmatter/biography-blind.tex}{}{}
+\else
+  \input{backmatter/biography}
+\fi
 \end{document}

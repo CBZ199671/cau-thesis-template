@@ -1,7 +1,7 @@
 % SPDX-License-Identifier: MIT
 % China Agricultural University graduate thesis template, unofficial.
 \NeedsTeXFormat{LaTeX2e}[2022-06-01]
-\ProvidesClass{cauthesis}[2026/10/26 v0.2.10 CAU graduate thesis template]
+\ProvidesClass{cauthesis}[2026/12/24 v0.2.11 CAU graduate thesis template]
 \RequirePackage{iftex}
 \ifXeTeX\else
   \ClassError{cauthesis}{XeLaTeX is required}{Select XeLaTeX, not pdfLaTeX.}
@@ -12,6 +12,7 @@
 \DeclareStringOption[academic]{type}
 \DeclareStringOption[required]{fontset}
 \DeclareStringOption[authoryear]{bibstyle}
+\DeclareBoolOption[false]{layoutcheck}
 \ProcessKeyvalOptions*
 \LoadClass[UTF8,a4paper,zihao=-4,fontset=none,oneside,openany]{ctexbook}
 \RequirePackage{etoolbox}
@@ -73,7 +74,7 @@
 \RequirePackage{titletoc}
 \RequirePackage{needspace}
 \RequirePackage{hyperref}
-\hypersetup{hidelinks,bookmarksnumbered=true,pdfdisplaydoctitle=true}
+\hypersetup{hidelinks,bookmarksnumbered=true,bookmarksdepth=2,pdfdisplaydoctitle=true}
 \urlstyle{same}
 \pdfstringdefDisableCommands{\def\quad{ }\def\qquad{ }\def\enspace{ }%
   \def\\{ }\def\newline{ }}
@@ -113,6 +114,10 @@
 \setlength\topskip{19.75bp}
 \setlength\emergencystretch{1em}
 \raggedbottom
+% Omitted placement options should follow the documented mixed-page policy.
+% Explicit [p]/[tp]/etc. on a particular float still take precedence.
+\def\fps@figure{!htb}
+\def\fps@table{!htb}
 % Float-only pages start at the same safe top as mixed text/float pages.
 % Infinite glue belongs below the contents, never above/between figures.
 \setlength\@fptop{0pt}
@@ -137,7 +142,7 @@
     % Chapter page-top glue differs from a Word paragraph; compensate separately.
     beforeskip=\dimexpr\cau@headinggap+6.5bp\relax,
     afterskip=\dimexpr\cau@headinggap+8.5bp\relax,fixskip=true,
-    tocline={\protect\numberline{\thechapter}#2}},
+    tocline={\CTEXnumberline{#1}#2}},
   section={format=\raggedright\cau@sectionfont,indent=0pt,
     beforeskip=\cau@headinggap,afterskip=\cau@headinggap},
   subsection={format=\raggedright\cau@subsectionfont,indent=0pt,
@@ -145,9 +150,17 @@
 }
 \setcounter{secnumdepth}{2}
 \setcounter{tocdepth}{1}
-\titlecontents{chapter}[0pt]{\songti\fontsize{14bp}{18bp}\selectfont}
-  {\contentspush{\thecontentslabel\quad}}{}{\titlerule*[0.5pc]{.}\contentspage}
-\titlecontents{section}[24bp]{\songti\fontsize{12bp}{18bp}\selectfont}
+% 目录节编号与所属章名起点对齐；使用章条目的实际字号测量。
+\newlength\cau@tocsectionindent
+\newcommand\cau@tocchapterlabel{%
+  \settowidth\@tempdima{\thecontentslabel\quad}%
+  \global\cau@tocsectionindent=\@tempdima
+  \contentspush{\thecontentslabel\quad}}
+\titlecontents{chapter}[0pt]{\songti\fontsize{14bp}{18bp}\selectfont
+  \contentsmargin{2em}}
+  {\cau@tocchapterlabel}{\global\cau@tocsectionindent=0pt}%
+  {\titlerule*[0.5pc]{.}\contentspage}
+\titlecontents{section}[\cau@tocsectionindent]{\songti\fontsize{12bp}{18bp}\selectfont}
   {\contentspush{\thecontentslabel\quad}}{}{\titlerule*[0.5pc]{.}\contentspage}
 \titlecontents{figure}[4em]{\songti\fontsize{12bp}{18bp}\selectfont}
   {\contentslabel{4em}}{}{\titlerule*[0.5pc]{.}\contentspage}
@@ -175,6 +188,59 @@
 \newlength\caumaxtopclearance
 \setlength\caumintopclearance{2bp}
 \setlength\caumaxtopclearance{20bp}
+% Optional, non-invasive page-box triage. This is NOT a visible-baseline audit:
+% natural box height cannot detect white margins inside graphics, nested boxes,
+% or all effects of stretch/shrink. Never feed this estimate back into spacing.
+\newif\ifcau@layoutpending
+\ifcau@layoutcheck
+  \newsavebox\cau@layoutbox
+  \newdimen\cau@layoutgap
+  \newcount\cau@layoutchapter
+  \newcount\cau@layoutpreviouschapter
+  % Both internal chapter commands run AFTER the chapter's clearing of floats.
+  \pretocmd{\@chapter}{\global\advance\cau@layoutchapter\@ne}{}%
+    {\ClassError{cauthesis}{Cannot track numbered chapters}{Disable layoutcheck.}}
+  \pretocmd{\@schapter}{\global\advance\cau@layoutchapter\@ne}{}%
+    {\ClassError{cauthesis}{Cannot track unnumbered chapters}{Disable layoutcheck.}}
+  \newcommand\cau@layoutprobe{%
+    \begingroup
+    % Wait for a following page of the SAME chapter before warning: only the
+    % last physical page (including drained floats) gets the chapter-end waiver.
+    \ifcau@layoutpending
+      \ifcau@body\if@mainmatter
+        \ifnum\cau@layoutpreviouschapter=\cau@layoutchapter
+          \ClassWarningNoLine{cauthesis}{Layout check: page \cau@layoutpage;
+            estimated gap \cau@layoutvalue\space bp\MessageBreak
+            (page-box estimate only; limit \cau@layoutlimit\space bp).\MessageBreak
+            Review this page and its neighbors in the latest PDF.\MessageBreak
+            Check forced breaks, float placement, and unbreakable blocks.\MessageBreak
+            Do not stretch spacing or change the required margins}%
+        \fi
+      \fi\fi
+    \fi
+    \global\cau@layoutpendingfalse
+    \ifcau@body\if@mainmatter
+      % Copy and naturally repack ONLY for measurement; the shipped box stays
+      % untouched. Its bottom filler has zero natural size. Footers are fixed.
+      \setbox\cau@layoutbox=\vbox{\unvcopy\@outputbox}%
+      \cau@layoutgap=\dimexpr\ht\@outputbox-\ht\cau@layoutbox
+        -\dp\cau@layoutbox+\footskip-\cau@footraise\relax
+      \ifdim\cau@layoutgap>\caumaxpageclearance
+        \global\cau@layoutpendingtrue
+        \global\cau@layoutpreviouschapter=\cau@layoutchapter
+        \xdef\cau@layoutpage{\thepage}%
+        \xdef\cau@layoutvalue{\cau@layoutbp{\cau@layoutgap}}%
+        \xdef\cau@layoutlimit{\cau@layoutbp{\caumaxpageclearance}}%
+      \fi
+    \fi\fi
+    \endgroup}
+  \ExplSyntaxOn
+  \cs_new:Npn \cau@layoutbp #1
+    { \fp_eval:n { round(\dim_to_decimal_in_bp:n {#1}, 2) } }
+  \ExplSyntaxOff
+  \pretocmd{\@outputpage}{\cau@layoutprobe}{}%
+    {\ClassError{cauthesis}{Cannot install layout check}{Disable layoutcheck.}}
+\fi
 \newcommand\cau@runningfont{\normalfont\songti\fontsize{9bp}{18bp}\selectfont}
 \newsavebox\cau@headleft
 \newsavebox\cau@headright
@@ -190,17 +256,40 @@
     \sbox\cau@headright{[HEADER TOO LONG]}%
   \fi
   \hbox to\textwidth{\usebox\cau@headleft\hfil\usebox\cau@headright}}
+% Store ordinary printable forms at the existing TeX positions. Separate PDF
+% objects let the proofreader see body ink even when it coincides with a rule.
+\ExplSyntaxOn
+\cs_new:Npn \cau@formright { \dim_to_decimal_in_bp:n { \textwidth + 4bp } }
+\ExplSyntaxOff
+\newcommand\cau@pageform[2]{%
+  \ifcau@body
+    \begingroup
+    \setbox\z@\hbox{#2}%
+    \edef\cau@formid{cau.#1.\number\ReadonlyShipoutCounter}%
+    \hbox{\special{pdf:bxobj @\cau@formid\space bbox -4 -24 \cau@formright\space 24}%
+      \rlap{\copy\z@}\special{pdf:exobj}%
+      \special{pdf:uxobj @\cau@formid}%
+      \special{pdf:put @thispage << /CAU#1 @\cau@formid
+        /CAU#1At [@xpos @ypos] >>}\kern\wd\z@}%
+    \endgroup
+  \else #2\fi}
+% These internal chapter commands run after the previous floats have drained.
+\newcommand\cau@markopening{\AddToHookNext{shipout/background}{%
+  \special{pdf:put @thispage << /CAUChapterOpening true >>}}}
+\AddToHook{cmd/@chapter/before}{\cau@markopening}
+\AddToHook{cmd/@schapter/before}{\cau@markopening}
 \def\ps@plain{%
   \def\@oddhead{\ifcau@body\begingroup\cau@runningfont
+    \special{pdf:put @thispage << /CAURunningPage true >>}%
     \setlength\unitlength{1bp}%
-    \begin{picture}(0,0)
+    \cau@pageform{Header}{\begin{picture}(0,0)
       \put(0,4.55){\cau@headtext}%
       \put(-1.5,-4.4){\vbox{\hrule height3bp width\dimexpr\textwidth+3bp\relax
         \kern0.75bp\hrule height0.75bp width\dimexpr\textwidth+3bp\relax}}%
-    \end{picture}\hfil\endgroup\fi}%
+    \end{picture}}\hfil\endgroup\fi}%
   \let\@evenhead\@oddhead
-  \def\@oddfoot{\hbox to\textwidth{\hfil
-    \raisebox{\cau@footraise}[0pt][0pt]{\cau@runningfont\thepage}\hfil}}%
+  \def\@oddfoot{\cau@pageform{Footer}{\hbox to\textwidth{\hfil
+    \raisebox{\cau@footraise}[0pt][0pt]{\cau@runningfont\thepage}\hfil}}}%
   \let\@evenfoot\@oddfoot}
 \renewcommand\chaptermark[1]{\markboth{\CTEXthechapter\quad#1}{}}
 % Set immediately after chapter and before any body text; TOC stays unchanged.
@@ -540,7 +629,7 @@
 \def\cau@classification{}
 \def\cau@secrecy{}
 \def\cau@date{XXXX年XX月}
-\def\cau@wordmark{assets/cau-wordmark.png}
+\def\cau@wordmark{assets/cau-wordmark.pdf}
 \define@key{cauinfo}{title}{\def\cau@title{#1}}
 \define@key{cauinfo}{spine-title}{\def\cau@spinetitle{#1}}
 \define@key{cauinfo}{title-en}{\def\cau@entitle{#1}}
@@ -557,17 +646,123 @@
 \define@key{cauinfo}{date}{\def\cau@date{#1}}
 \define@key{cauinfo}{wordmark}{\def\cau@wordmark{#1}}
 \newcommand\thesissetup[1]{\setkeys{cauinfo}{#1}}
+% Align name and title columns only when co-supervisors are present.
+% The two maxima are measured independently in the actual cover font.
+\ExplSyntaxOn
+\dim_new:N \g_cau_supervisor_name_dim
+\dim_new:N \g_cau_supervisor_title_dim
+\box_new:N \l_cau_supervisor_measure_box
+\box_new:N \l_cau_supervisor_field_box
+\bool_new:N \l_cau_supervisor_align_bool
+\cs_new_protected:Npn \cau_supervisor_measure:nn #1#2
+  {
+    \hbox_set:Nn \l_cau_supervisor_field_box { \tl_trim_spaces:n {#1} }
+    \dim_gset:Nn \g_cau_supervisor_name_dim
+      { \dim_max:nn {\g_cau_supervisor_name_dim}
+          {\box_wd:N \l_cau_supervisor_field_box} }
+    \hbox_set:Nn \l_cau_supervisor_field_box { \tl_trim_spaces:n {#2} }
+    \dim_gset:Nn \g_cau_supervisor_title_dim
+      { \dim_max:nn {\g_cau_supervisor_title_dim}
+          {\box_wd:N \l_cau_supervisor_field_box} }
+  }
+\cs_new_protected:Npn \cau@preparesupervisors
+  {
+    \bool_set_false:N \l_cau_supervisor_align_bool
+    \tl_set:No \l_tmpa_tl {\cau@cosupervisor}
+    \tl_if_blank:VF \l_tmpa_tl
+      {
+        \bool_set_true:N \l_cau_supervisor_align_bool
+        \dim_gzero:N \g_cau_supervisor_name_dim
+        \dim_gzero:N \g_cau_supervisor_title_dim
+        \hbox_set:Nn \l_cau_supervisor_measure_box
+          {
+            \cs_set_eq:NN \causupervisor \cau_supervisor_measure:nn
+            \cs_set_protected:Npn \\ {}
+            \cau@supervisor \cau@cosupervisor
+          }
+        \dim_compare:nNnT
+          {\g_cau_supervisor_name_dim+\g_cau_supervisor_title_dim+\fontdimen2\font}
+          > {67mm}
+          {
+            \ClassError{cauthesis}{Supervisor~columns~exceed~cover~width}
+              {Check~the~name/title~entries.~Do~not~shrink~the~required~font.}
+          }
+      }
+  }
+\cs_new_protected:Npn \cau_supervisor_field:nn #1#2
+  {
+    \regex_match:nnTF
+      { \A [\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}] {2,} \Z } {#2}
+      {
+        \makebox[#1][s]
+          {\xeCJKsetup{CJKglue={\hskip 0pt plus 1fill}}#2}
+      }
+      { \makebox[#1][c]{#2} }
+  }
+\NewDocumentCommand \causupervisor { m m }
+  {
+    \mbox{
+      \bool_if:NTF \l_cau_supervisor_align_bool
+        {
+          \cau_supervisor_field:nn {\g_cau_supervisor_name_dim} {#1}
+          \hspace{\fontdimen2\font}
+          \cau_supervisor_field:nn {\g_cau_supervisor_title_dim} {#2}
+        }
+        { \mbox{#1}\hspace{\fontdimen2\font}\mbox{#2} }
+    }
+  }
+% Each additional co-supervisor gets a full cover row, with an empty
+% label cell and a separate rule. Retain one labelled blank row if absent.
+\seq_new:N \l_cau_cosupervisor_rows_seq
+\cs_new_protected:Npn \cau@cosupervisorrows
+  {
+    \tl_set:No \l_tmpa_tl {\cau@cosupervisor}
+    \seq_set_split:NnV \l_cau_cosupervisor_rows_seq { \\ } \l_tmpa_tl
+    \seq_remove_all:Nn \l_cau_cosupervisor_rows_seq {}
+    % Section II.1(7), CAU 2025 rules. Never drop a supplied name.
+    \int_compare:nNnT { \seq_count:N \l_cau_cosupervisor_rows_seq } > {2}
+      {
+        \ClassWarningNoLine{cauthesis}
+          {More~than~two~co-supervisor~rows.~CAU~2025~rules~(p.~3)~allow~
+           at~most~two~co-supervisors.~Check~the~cover~before~submission}
+      }
+    \seq_if_empty:NTF \l_cau_cosupervisor_rows_seq
+      { \cau@coverrow{合作指导教师}{} }
+      {
+        \seq_map_indexed_inline:Nn \l_cau_cosupervisor_rows_seq
+          {
+            \int_compare:nNnTF {##1} = {1}
+              { \cau@coverrow{合作指导教师}{##2} }
+              { \cau@coverrow{}{##2} }
+          }
+      }
+  }
+\ExplSyntaxOff
+\newsavebox\cau@coverfieldbox
+\newcommand\cau@coverfield[1]{%
+  \sbox\cau@coverfieldbox{\parbox[t]{67mm}{\centering\strut#1\strut}}%
+  \makebox[67mm][l]{%
+    % Preserve the row envelope; place ink independently of the parbox strut.
+    \vphantom{\underline{\usebox\cau@coverfieldbox}}%
+    % Word lowers filled text 3bp; its underline starts 1.8bp below the baseline.
+    \rlap{\raisebox{-3bp}[0pt][0pt]{\usebox\cau@coverfieldbox}}%
+    \raisebox{\dimexpr-\dp\cau@coverfieldbox+\dp\strutbox-5.52bp\relax}[0pt][0pt]{%
+      \rule{67mm}{0.72bp}}}}
 \newcommand\cau@coverrow[2]{\noindent
-  \makebox[49.5mm][s]{\xeCJKsetup{CJKglue={\hskip 0pt plus 1fill}}#1：}%
-  \underline{\parbox[t]{67mm}{\centering\strut#2\strut}}\par\vspace{1.6mm}}
+  \ifstrempty{#1}{\makebox[49.5mm]{}}{%
+    \makebox[49.5mm][s]{\xeCJKsetup{CJKglue={\hskip 0pt plus 1fill}}#1：}}%
+  \cau@coverfield{#2}\par\vspace{1.6mm}}
 \newsavebox\cau@coverbox
+% Give both labels four characters plus a full-width colon. A following
+% metadata macro can otherwise change xeCJK's punctuation spacing.
+\newcommand\cau@coverid[2]{\makebox[60bp][l]{#1：}\mbox{#2}\par}
 \newcommand\makecover{%
   \clearpage\thispagestyle{empty}\hypersetup{pageanchor=false}
   \expandafter\causetpdftitle\expandafter{\cau@title}%
   \begin{lrbox}{\cau@coverbox}\begin{minipage}{\textwidth}
   \setlength\parindent{0pt}\songti\fontsize{12bp}{15.6bp}\selectfont
-  \hspace*{24bp}\makebox[270bp][l]{分类号：\cau@classification}单位代码：10019\par
-  \hspace*{24bp}\makebox[270bp][l]{密\quad 级：\cau@secrecy}学\quad 号：\cau@studentid\par
+  \hspace*{24bp}\makebox[270bp][l]{分类号：\cau@classification}\cau@coverid{单位代码}{10019}
+  \hspace*{24bp}\makebox[270bp][l]{密\quad 级：\cau@secrecy}\cau@coverid{学\hspace{24bp}号}{\cau@studentid}
   \vspace{7.83mm}
   \begin{center}
     \IfFileExists{\cau@wordmark}{\includegraphics[width=103.5mm]{\cau@wordmark}}{%
@@ -581,9 +776,10 @@
   \vspace{10mm}
   \noindent\hspace*{41.95bp}\begin{minipage}{116.5mm}
     \songti\fontsize{14bp}{21bp}\selectfont
+    \cau@preparesupervisors
     \cau@coverrow{研究生}{\cau@author}
     \cau@coverrow{指导教师}{\cau@supervisor}
-    \cau@coverrow{合作指导教师}{\cau@cosupervisor}
+    \cau@cosupervisorrows
     \cau@coverrow{申请学位门类级别}{\cau@degreename}
     \cau@coverrow{\cau@majorlabel}{\cau@major}
     \cau@coverrow{研究方向}{\cau@direction}
@@ -599,26 +795,31 @@
 
 % The following institutional declaration is not relicensed under MIT.
 % Source: the university's 2025 winter Word template. Preserve its wording.
+\newcommand\cau@declarationparagraph[1]{\begingroup
+  % Match Word's punctuation compression on these two fixed paragraphs only.
+  % Natural Chinese glyph spacing, 12bp font and 20bp baseline remain unchanged.
+  \xeCJKsetup{PunctStyle=CCT,CJKglue={\hskip 0pt plus 0.02em}}%
+  \noindent\hspace*{24bp}#1\par\endgroup}
 \newcommand\makedeclaration{%
   \clearpage\thispagestyle{empty}\begingroup\cau@bodyfont
   \sbox\cau@coverbox{\makebox[\textwidth][c]{{\heiti\fontsize{22bp}{26bp}\selectfont
     独\enspace 创\enspace 性\enspace 声\enspace 明}}}%
   \noindent\rule{0pt}{\dimexpr\ht\cau@coverbox+4bp\relax}\usebox\cau@coverbox\par
   \vspace{6bp}
-  \noindent\hspace*{24bp}本人声明所呈交的学位论文是我个人在导师指导下进行的研究工作及取得的研究成果。尽我所知，除了文中已经注明引用、已经声明生成式人工智能使用情况和致谢的内容外，论文中不包含其他人已经发表或撰写过的研究成果，不包含使用生成式人工智能直接生成的内容，也不包含本人为获得中国农业大学或其他教育机构的学位或证书而使用过的材料。与我一同工作的同志对本研究所做的任何贡献均已在论文中作了明确的说明并表达了谢意。\par
+  \cau@declarationparagraph{本人声明所呈交的学位论文是我个人在导师指导下进行的研究工作及取得的研究成果。尽我所知，除了文中已经注明引用、已经声明生成式人工智能使用情况和致谢的内容外，论文中不包含其他人已经发表或撰写过的研究成果，不包含使用生成式人工智能直接生成的内容，也不包含本人为获得中国农业大学或其他教育机构的学位或证书而使用过的材料。与我一同工作的同志对本研究所做的任何贡献均已在论文中作了明确的说明并表达了谢意。}
   \vspace{32bp}\cau@signrow{学位论文作者签名}
   \vspace{72bp}
   \noindent\makebox[\textwidth][c]{{\heiti\fontsize{22bp}{26bp}\selectfont
     关于学位论文使用授权的说明}}\par
   \vspace{6bp}
-  \noindent\hspace*{24bp}本人完全了解中国农业大学有关保留、使用学位论文的规定。本人同意中国农业大学有权保存及向国家有关部门和机构送交论文的纸质版和电子版，允许论文被查阅和借阅。\par
-  \vspace{3.2bp}\noindent\hspace*{26.1bp}{\bfseries\fontsize{13bp}{20bp}\selectfont
+  \cau@declarationparagraph{本人完全了解中国农业大学有关保留、使用学位论文的规定。本人同意中国农业大学有权保存及向国家有关部门和机构送交论文的纸质版和电子版，允许论文被查阅和借阅。}
+  \vspace{6bp}\noindent\hspace*{26.1bp}{\bfseries\fontsize{13bp}{20bp}\selectfont
     (保密的学位论文在解密后应遵守此协议)}\par
-  \vspace{60.8bp}\cau@signrow{学位论文作者签名}
+  \vspace{58bp}\cau@signrow{学位论文作者签名}
   \vspace{32bp}\cau@signrow{导师签名}
   \endgroup\clearpage\hypersetup{pageanchor=true}}
 \newcommand\cau@signrow[1]{\noindent\hspace*{24bp}%
-  \makebox[249bp][l]{#1：}时间：\hspace{60bp}年\hspace{18bp}月\hspace{18bp}日\par}
+  \makebox[249bp][l]{#1：}\makebox[84bp][l]{时间：}年\hspace{18bp}月\hspace{18bp}日\par}
 
 \ExplSyntaxOn
 \tl_new:N \l_cau_vertical_tl

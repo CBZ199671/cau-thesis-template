@@ -21,7 +21,9 @@
 *.ttc
 *.otf
 *.pdf
-!/preview/*.pdf
+!/assets/cau-wordmark.pdf
+!/preview/thesis-blank.pdf
+!/preview/thesis-example.pdf
 /.vscode/
 /.idea/
 .DS_Store

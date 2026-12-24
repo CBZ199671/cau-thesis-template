@@ -1,10 +1,15 @@
 % 此文件只包含通用占位信息。正式写作时逐项替换。
-% degree/type 在 thesis.tex 中选；degree-name 填实际授予学位全称。
+% 在 thesis.tex 和 spine.tex 中选择相同的 degree 和 type。degree-name 填实际授予学位全称。
+% 导师姓名、职称分开填。有合作导师时，姓名和职称分别按各列最宽的一项对齐。
+% 校级规范第 3 页第（7）项规定，合作指导教师署名不超过 2 人，填写前核对遴选和备案。
+% 无合作导师时保留 co-supervisor={}。两人之间用 \\ 分隔，每人独占一行。
+% 模板仅在首行显示“合作指导教师：”，后续行左侧留空，右侧逐行画线。
+% co-supervisor={\causupervisor{王晓华}{副教授}\\\causupervisor{赵宁}{研究员}},
 \thesissetup{
   title={学位论文中文题目},
   title-en={English Title of the Thesis},
   author={作者姓名},
-  supervisor={导师姓名及职称},
+  supervisor={\causupervisor{导师姓名}{职称}},
   co-supervisor={},
   degree-name={学位门类及级别},
   major={专业或专业领域},
