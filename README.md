@@ -1,5 +1,7 @@
 # 中国农业大学研究生学位论文 LaTeX 模板
 
+> 该模板已经过实战检验。如果有任何需求或问题，欢迎在 [GitHub Issues](https://github.com/CBZ199671/cau-thesis-template/issues) 中留言，我会随时更新。**希望大家都能顺利毕业！**
+
 [![在 Overleaf 中打开](https://img.shields.io/badge/Overleaf-一键使用-47A141?logo=overleaf&logoColor=white)](https://www.overleaf.com/docs?snip_uri=https%3A%2F%2Fgithub.com%2FCBZ199671%2Fcau-thesis-template%2Freleases%2Fdownload%2Fv0.2.11%2Fcau-thesis-template-0.2.11-overleaf.zip&engine=xelatex&main_document=thesis.tex)
 [![发布版本 v0.2.11](https://img.shields.io/badge/Release-v0.2.11-22577a)](https://github.com/CBZ199671/cau-thesis-template/releases/tag/v0.2.11)
 
